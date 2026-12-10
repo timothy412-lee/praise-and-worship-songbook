@@ -94,18 +94,20 @@ function lyricsWithPinyinText(text) {
 
 // Renders song lyrics; when showPinyin is on and the text contains Hanzi,
 // stacks each Chinese character above its pinyin reading.
-function Lyrics({ text, showPinyin }) {
+// `scale` multiplies the base lyric font size (user-adjustable in the song view).
+function Lyrics({ text, showPinyin, scale = 1 }) {
     const t = text || '';
     const pyReady = typeof window !== 'undefined' && !!window.pinyinPro;
+    const style = { fontSize: (1.02 * scale) + 'rem' };
     
     if (!showPinyin || !pyReady || !hasChinese(t)) {
-        return html`<div className=${cx(LYRICS, 'whitespace-pre-wrap')}>${t}</div>`;
+        return html`<div className=${cx(LYRICS, 'whitespace-pre-wrap')} style=${style}>${t}</div>`;
     }
 
     const lines = t.split('\n');
 
     return html`
-        <div className=${cx(LYRICS, 'whitespace-normal')}>
+        <div className=${cx(LYRICS, 'whitespace-normal')} style=${style}>
             ${lines.map((line, i) => line.trim() === ''
                 ? html`<div className=${PYLINE} key=${i}>${' '}</div>`
                 : html`

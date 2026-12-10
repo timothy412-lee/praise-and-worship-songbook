@@ -1,4 +1,4 @@
-const CACHE_NAME = 'shalom-cache-v4';
+const CACHE_NAME = 'shalom-cache-v5';
 const ASSETS = [
     './',
     './index.html',
@@ -11,6 +11,7 @@ const ASSETS = [
     './assets/js/core/icons.js',
     './assets/js/core/pitch.js',
     './assets/js/core/pinyin.js',
+    './assets/js/core/share.js',
     './assets/js/core/json_extract.js',
     './assets/js/core/ai_search.js',
     './assets/js/core/swipe_row.js',
@@ -58,20 +59,40 @@ self.addEventListener('activate', e => {
     self.clients.claim();
 });
 
+// Third-party libraries are loaded from version-pinned CDN URLs, so a cached
+// copy never goes stale — serve them cache-first (fast + offline-safe).
+const CDN_CACHE_FIRST_HOSTS = ['cdnjs.cloudflare.com', 'cdn.jsdelivr.net', 'fonts.gstatic.com'];
+
+// Opaque responses (cross-origin, no CORS) hide their status, so a failed
+// fetch looks the same as a good one. Cache-first entries never self-heal,
+// so they must be a verified 200; network-first entries get replaced on the
+// next online load, so opaque is acceptable there. (The pinned CDN scripts
+// are loaded with crossorigin="anonymous", so they are not opaque.)
+function putInCache(req, res, allowOpaque) {
+    if (!res || !(res.ok || (allowOpaque && res.type === 'opaque'))) return;
+    const copy = res.clone();
+    caches.open(CACHE_NAME).then(cache => cache.put(req, copy)).catch(() => {});
+}
+
 // Fetch event
 self.addEventListener('fetch', e => {
+    // Only GETs are cacheable (cache.put rejects anything else).
+    if (e.request.method !== 'GET') return;
+
     const url = new URL(e.request.url);
 
-    // CRITICAL FIX: Never intercept or cache AI API calls.
-    // Let them go straight to the network.
+    // Never intercept or cache AI API calls — let them go straight to the network.
     if (url.hostname === 'generativelanguage.googleapis.com' || url.hostname === 'api.anthropic.com') {
         return;
     }
 
-    // Icons: cache-first (fast, cheap, and they don't change often).
-    if (CACHE_FIRST.some(p => url.pathname.endsWith(p))) {
+    // Icons and pinned CDN libraries: cache-first.
+    if (CACHE_FIRST.some(p => url.pathname.endsWith(p)) || CDN_CACHE_FIRST_HOSTS.includes(url.hostname)) {
         e.respondWith(
-            caches.match(e.request).then(cached => cached || fetch(e.request).catch(() => Response.error()))
+            caches.match(e.request).then(cached => cached || fetch(e.request).then(res => {
+                putInCache(e.request, res, false);
+                return res;
+            }).catch(() => Response.error()))
         );
         return;
     }
@@ -82,8 +103,7 @@ self.addEventListener('fetch', e => {
     // cached copy when offline.
     e.respondWith(
         fetch(e.request).then(res => {
-            const copy = res.clone();
-            caches.open(CACHE_NAME).then(cache => cache.put(e.request, copy));
+            putInCache(e.request, res, true);
             return res;
         }).catch(() =>
             caches.match(e.request).then(cached => {

@@ -1,7 +1,11 @@
 /* =========================================================
 AI song search (Gemini free key)
 ========================================================= */
-async function aiSearch(q, apiKey) {
+const GEMINI_URL = 'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent';
+
+async function aiSearch(q, apiKey, signal) {
+    if (!apiKey) throw new Error('No API key set');
+
     const prompt =
         `You are helping a church worship team find a song. The user's query (song title or author, may be English or Chinese): "${q}".
 
@@ -16,34 +20,47 @@ Rules:
 - If nothing relevant is found: {"found": false, "songs": []}.
 Respond with the JSON object only.`;
 
-    const resp = await fetch("https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent", {
-        method: "POST",
+    const resp = await fetch(GEMINI_URL, {
+        method: 'POST',
+        signal,
         headers: {
-            "Content-Type": "application/json",
-            "x-goog-api-key": apiKey
+            'Content-Type': 'application/json',
+            'x-goog-api-key': apiKey
         },
         body: JSON.stringify({
-            contents: [{
-                parts: [{
-                    text: prompt
-                }]
-            }],
-            tools: [{
-                google_search: {}
-            }]
+            contents: [{ parts: [{ text: prompt }] }],
+            tools: [{ google_search: {} }]
         })
     });
-    
-    const data = await resp.json();
-    
-    if (data.error) throw new Error(data.error.message || 'Gemini API error');
-    
+
+    // Error responses aren't always JSON (proxies, captive portals…), so read
+    // as text first and turn anything unexpected into a readable message.
+    const raw = await resp.text();
+    let data = null;
+    try {
+        data = JSON.parse(raw);
+    } catch (e) {}
+
+    if (!resp.ok || !data || data.error) {
+        const msg = data && data.error && data.error.message;
+        if (resp.status === 400 && /api key/i.test(msg || '')) throw new Error('Your API key was rejected — check it in Settings');
+        if (resp.status === 429) throw new Error('Rate limit reached — wait a minute and try again');
+        throw new Error(msg || `Gemini API error (HTTP ${resp.status})`);
+    }
+
     const parts = (data.candidates && data.candidates[0] && data.candidates[0].content && data.candidates[0].content.parts) || [];
     const text = parts.map(p => p.text || '').join('\n');
-
     const parsed = extractJSON(text);
-    
+
     if (!parsed || !parsed.found || !Array.isArray(parsed.songs)) return [];
-    
-    return parsed.songs;
+
+    return parsed.songs
+        .filter(s => s && typeof s === 'object' && (s.title || s.lyrics))
+        .map(s => ({
+            title: String(s.title || 'Untitled'),
+            author: String(s.author || ''),
+            language: ['en', 'zh', 'bilingual'].includes(s.language) ? s.language : (hasChinese(s.lyrics) ? 'zh' : 'en'),
+            key: String(s.key || ''),
+            lyrics: String(s.lyrics || '')
+        }));
 }

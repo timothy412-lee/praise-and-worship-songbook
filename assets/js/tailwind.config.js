@@ -27,14 +27,20 @@ tailwind.config = {
                 track: '#423f36',
             },
             fontFamily: {
-                sans: ['Lato', '"Noto Sans SC"', 'Georgia', 'serif'],
+                sans: ['Lato', '"Noto Sans SC"', 'system-ui', '-apple-system', '"Segoe UI"', 'sans-serif'],
             },
             keyframes: {
                 blink: { '50%': { opacity: 0.25 } },
+                'sheet-up': { from: { transform: 'translateY(100%)' }, to: { transform: 'translateY(0)' } },
+                'fade-in': { from: { opacity: 0 }, to: { opacity: 1 } },
+                'toast-in': { from: { opacity: 0, transform: 'translateY(8px)' }, to: { opacity: 1, transform: 'translateY(0)' } },
             },
             animation: {
                 blink: 'blink 1s steps(2) infinite',
                 spin: 'spin 0.7s linear infinite',
+                'sheet-up': 'sheet-up 0.26s cubic-bezier(.22,.8,.2,1)',
+                'fade-in': 'fade-in 0.2s ease',
+                'toast-in': 'toast-in 0.2s ease',
             },
         },
     },

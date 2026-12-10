@@ -7,10 +7,8 @@ function KeyPanel({
 }) {
     const [listening, setListening] = useState(false);
     const [disp, setDisp] = useState(null); // {name,oct,hz,cents}
-    const [range, setRange] = useState({
-        low: null,
-        high: null
-    });
+    // Remembered across sessions so you don't have to re-sing your range.
+    const [range, setRange] = useState(() => prefs.get('selah-range', { low: null, high: null }));
     const [recording, setRecording] = useState(false);
     const [elapsed, setElapsed] = useState(0);
     const [takes, setTakes] = useState([]);
@@ -23,10 +21,11 @@ function KeyPanel({
     const recRef = useRef(null),
         chunksRef = useRef([]);
         
-    const rangeRef = useRef({
-        low: null,
-        high: null
-    });
+    const rangeRef = useRef(range);
+    // A note only counts toward the range once it's held for a few frames,
+    // so a single noisy frame (a cough, a click) can't set a bogus extreme.
+    const stableRef = useRef({ note: null, frames: 0 });
+    const STABLE_FRAMES = 4;
     
     const bufRef = useRef(new Float32Array(2048));
     const takeNo = useRef(1);
@@ -37,6 +36,18 @@ function KeyPanel({
         const t = setInterval(() => setElapsed(e => e + 1), 1000);
         return () => clearInterval(t);
     }, [recording]);
+
+    // Release the mic when leaving this tab (unless a recording is running),
+    // and always on unmount, so the browser's mic indicator doesn't stay lit.
+    useEffect(() => {
+        if (!active && listening && !recording) stopAll();
+    }, [active]);
+
+    useEffect(() => () => {
+        cancelAnimationFrame(rafRef.current);
+        if (streamRef.current) streamRef.current.getTracks().forEach(t => t.stop());
+        if (ctxRef.current) ctxRef.current.close().catch(() => {});
+    }, []);
 
     async function ensureMic() {
         if (streamRef.current) return streamRef.current;
@@ -74,19 +85,30 @@ function KeyPanel({
                 hz: f.toFixed(1),
                 cents
             });
-            const r = rangeRef.current;
-            let changed = false;
-            
-            if (r.low === null || rounded < r.low) {
-                r.low = rounded;
-                changed = true;
+            const st = stableRef.current;
+            if (st.note === rounded) st.frames++;
+            else { st.note = rounded; st.frames = 1; }
+
+            if (st.frames === STABLE_FRAMES) {
+                const r = rangeRef.current;
+                let changed = false;
+
+                if (r.low === null || rounded < r.low) {
+                    r.low = rounded;
+                    changed = true;
+                }
+                if (r.high === null || rounded > r.high) {
+                    r.high = rounded;
+                    changed = true;
+                }
+
+                if (changed) {
+                    setRange({ ...r });
+                    prefs.set('selah-range', r);
+                }
             }
-            if (r.high === null || rounded > r.high) {
-                r.high = rounded;
-                changed = true;
-            }
-            
-            if (changed) setRange({ ...r });
+        } else {
+            stableRef.current = { note: null, frames: 0 };
         }
         rafRef.current = requestAnimationFrame(tick);
     }
@@ -113,7 +135,7 @@ function KeyPanel({
         }
         cancelAnimationFrame(rafRef.current);
         if (streamRef.current) streamRef.current.getTracks().forEach(t => t.stop());
-        if (ctxRef.current) ctxRef.current.close();
+        if (ctxRef.current) ctxRef.current.close().catch(() => {});
         streamRef.current = ctxRef.current = anaRef.current = null;
         setListening(false);
         setDisp(null);
@@ -205,7 +227,7 @@ function KeyPanel({
             <div className=${cx(ACTIONS, 'justify-center')}>
                 <button className=${btnClass()} onClick=${toggleListen}>${listening ? 'Stop' : 'Start listening'}</button>
                 <button className=${btnClass(recording ? 'danger' : 'quiet')} onClick=${toggleRecord}>
-                ${recording ? html`<span className=${RECDOT}></span>Stop recording ${fmt(elapsed)}` : '● Record'}
+                ${recording ? html`<span className=${RECDOT}></span>Stop recording ${fmt(elapsed)}` : html`<span className="inline-block w-[9px] h-[9px] rounded-full bg-danger mr-1.5 align-[1px]"></span>Record`}
                 </button>
             </div>
             </div>
@@ -220,7 +242,12 @@ function KeyPanel({
                 <div className="text-[0.9rem] leading-[1.6]">A comfortable melody for you likely sits between <b>${advice.comfyLow}</b> and <b>${advice.comfyTop}</b>. When choosing a song key, check the melody's highest note and transpose so it lands at or below <b>${advice.comfyTop}</b>.</div>
             </div>`}
             <div className=${ACTIONS}>
-            <button className=${btnClass('quiet small')} onClick=${() => { rangeRef.current = { low: null, high: null }; setRange({ low: null, high: null }); }}>Reset range</button>
+            <button className=${btnClass('quiet small')} disabled=${range.low === null} onClick=${() => {
+                const empty = { low: null, high: null };
+                rangeRef.current = { ...empty };
+                setRange(empty);
+                prefs.set('selah-range', empty);
+            }}>Reset range</button>
             </div>
             ${takes.length > 0 && html`
             <h2 className=${cx(SECTION_H2, 'mt-5')}>Recordings</h2>
@@ -233,7 +260,7 @@ function KeyPanel({
                 </div>
                 <audio controls className="h-[34px] flex-1 min-w-[160px]" src=${t.url}></audio>
                 <a className=${TAKE_LINK} href=${t.url} download=${'take-' + t.n + '.' + t.ext}>Save</a>
-                <button className=${XBTN} onClick=${() => deleteTake(t.id)}>✕</button>
+                <button className=${XBTN} aria-label=${'Delete take ' + t.n} onClick=${() => deleteTake(t.id)}>✕</button>
                 </div>`)}`}
             <p className=${MICNOTE}>Tip: sing a comfortable low note, then slide up gradually to your highest comfortable note. If the microphone can't start here, open this app in its own browser tab and allow mic access.</p>
         </section>`;
