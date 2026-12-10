@@ -80,12 +80,15 @@ function SongSheet({
                     <button className=${cx(btnClass('small quiet'), 'flex items-center gap-1.5')} onClick=${() => shareText(song.title, songShareText(song), showToast)}>${ICON_SHARE} Share</button>
                 </div>`
                 : html`
-                <div className=${cx(ACTIONS, 'mt-3.5')}>
-                    <button className=${btnClass('small')} onClick=${() => onAddToPl(song)}>+ Add to setlist</button>
+                <div className="flex gap-1.5 flex-wrap mt-3.5 items-center">
+                    <button className=${cx(btnClass('small'), 'whitespace-nowrap')} onClick=${() => onAddToPl(song)}>+ Add to setlist</button>
                     <button className=${btnClass('small quiet')} onClick=${() => onEdit(song)}>Edit</button>
-                    <button className=${cx(btnClass('small quiet'), 'flex items-center gap-1.5')} onClick=${() => shareText(song.title, songShareText(song), showToast)}>${ICON_SHARE} Share</button>
-                    <button className=${cx(btnClass('small danger'), 'ml-auto')} onClick=${() => onDelete(song)}>
-                    ${context && context.kind === 'setlist' ? 'Remove from setlist' : 'Delete'}
+                    <button className=${cx(btnClass('small quiet'), 'flex items-center gap-1.5')} onClick=${() => shareText(song.title, songShareText(song), showToast)}>
+                    <span className="hidden min-[380px]:inline-flex">${ICON_SHARE}</span>Share
+                    </button>
+                    <button className=${cx(btnClass('small danger'), 'whitespace-nowrap')} onClick=${() => onDelete(song)}
+                    aria-label=${context && context.kind === 'setlist' ? 'Remove from setlist' : 'Delete song'}>
+                    ${context && context.kind === 'setlist' ? 'Remove' : 'Delete'}
                     </button>
                 </div>`}
         </div>`;
