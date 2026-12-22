@@ -44,7 +44,16 @@ Respond with the JSON object only.`;
     if (!resp.ok || !data || data.error) {
         const msg = data && data.error && data.error.message;
         if (resp.status === 400 && /api key/i.test(msg || '')) throw new Error('Your API key was rejected — check it in Settings');
-        if (resp.status === 429) throw new Error('Rate limit reached — wait a minute and try again');
+        if (resp.status === 429) {
+            // Gemini 429s cover both per-minute limits and the free tier's daily
+            // quota (search grounding is capped separately), so say which one.
+            const details = JSON.stringify((data && data.error && data.error.details) || '');
+            const retry = (details.match(/"retryDelay":"(\d+)s?/) || [])[1];
+            if (/PerDay/i.test(details) || /per day|daily/i.test(msg || '')) {
+                throw new Error('Daily free quota used up — it resets at midnight Pacific Time, or use a key with billing enabled');
+            }
+            throw new Error(`Rate limit reached — wait ${retry ? retry + ' seconds' : 'a minute'} and try again`);
+        }
         throw new Error(msg || `Gemini API error (HTTP ${resp.status})`);
     }
 

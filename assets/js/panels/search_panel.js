@@ -80,7 +80,7 @@ function SearchPanel({
             </form>
             <div className="mt-3.5" aria-live="polite">
             ${busy && html`<div className=${CARD}><span className=${SPIN}></span> Searching the web for "${q.trim()}"… this can take ~20–40s.</div>`}
-            ${error && html`<div className=${EMPTY}><span className=${EMPTY_BIG}>!</span>Search failed: ${error}<br/>Check your connection and try again, or add the song manually.</div>`}
+            ${error && html`<div className=${EMPTY}><span className="inline-flex items-center justify-center w-10 h-10 mb-2 rounded-full bg-[#e5484d] text-white text-[1.7rem] font-extrabold leading-none" aria-hidden="true">!</span><br/>Search failed: ${error}<br/>Check your connection and try again, or add the song manually.</div>`}
             ${results && results.length === 0 && html`<div className=${EMPTY}><span className=${EMPTY_BIG}>◌</span>No matching song found. Try a different spelling, add the artist name, or add it manually below.</div>`}
             ${results && results.map((s, i) => {
                 const saved = inLibrary(s);
